@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+
+body {
+  @apply bg-paper text-ink font-sans text-[14px] antialiased;
+}
+
+/* Machine data always reads as data. */
+.data, .money, .phone, .oid, .time {
+  @apply font-mono tabular-nums;
+}
+
+@layer components {
+  .card { @apply bg-white border border-line rounded-[10px]; }
+  .eyebrow { @apply font-mono text-[10px] tracking-[0.16em] uppercase text-muted; }
+  .btn { @apply bg-ink text-white rounded-lg px-3 py-2 text-[13px] font-semibold hover:bg-ink-2 disabled:opacity-40; }
+  .btn-g { @apply bg-service hover:bg-service-deep; }
+  .btn-ghost { @apply bg-transparent border border-line text-ink font-medium hover:bg-paper; }
+  .btn-sm { @apply px-2.5 py-1.5 text-xs; }
+  .badge { @apply inline-block font-mono text-[10.5px] px-1.5 py-0.5 rounded-full border border-line bg-paper text-muted; }
+  .badge-g { @apply bg-service-soft text-service-deep border-[#BFDECE]; }
+  .badge-a { @apply bg-gold-soft text-gold-deep border-[#EBD9AA]; }
+  .badge-r { @apply bg-pepper-soft text-pepper-deep border-[#EEC7BF]; }
+  .th { @apply text-left font-mono text-[10px] tracking-[0.12em] uppercase text-muted px-3 py-2 border-b border-line; }
+  .td { @apply px-3 py-2.5 text-[13.5px] border-b border-line-soft; }
+  .field { @apply w-full border border-line rounded-lg px-2.5 py-2 text-[13px]; }
+}
+
+*:focus-visible { outline: 2px solid #1E7A4F; outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -1,0 +1,83 @@
+'use client';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { SessionProvider, useSession } from '@/components/session-provider';
+import { NAV, ROLE_HINT } from '@/lib/permissions';
+import { Loading, ErrorNote } from '@/components/ui';
+
+const DEV_USERS = [
+  { id: 'dev_ama', label: 'Ama — Owner' },
+  { id: 'dev_kojo', label: 'Kojo — Manager' },
+  { id: 'dev_yaw', label: 'Yaw — Kitchen' },
+  { id: 'dev_efua', label: 'Efua — Cashier' },
+];
+
+function Shell({ children }: { children: React.ReactNode }) {
+  const { loading, error, businesses, active, can, switchBusiness, switchUser } = useSession();
+  const path = usePathname();
+
+  if (loading) return <div className="p-10"><Loading what="Opening your shop" /></div>;
+  if (error) {
+    return (
+      <div className="p-10 max-w-lg mx-auto">
+        <ErrorNote error={`${error} — is the API running on port 4000, and have you seeded the database?`} />
+      </div>
+    );
+  }
+  if (!active) return <div className="p-10"><ErrorNote error="This account has no business yet. Seed the database first." /></div>;
+
+  return (
+    <div className="grid grid-cols-[236px_1fr] min-h-screen max-lg:grid-cols-1">
+      <aside className="bg-ink text-[#DCE6DF] flex flex-col sticky top-0 h-screen max-lg:relative max-lg:h-auto">
+        <div className="px-4 pt-5 pb-4 border-b border-white/10">
+          <div className="font-extrabold text-[19px] -tracking-[0.5px]">Shop<span className="text-gold">Flow</span></div>
+          <div className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#7E9689] mt-0.5">WhatsApp business OS</div>
+        </div>
+
+        <div className="px-3.5 py-3 border-b border-white/10">
+          <label className="block font-mono text-[9.5px] tracking-[0.16em] uppercase text-[#7E9689] mb-1.5" htmlFor="biz">Business</label>
+          <select id="biz" value={active.id} onChange={(e) => switchBusiness(e.target.value)}
+            className="w-full bg-ink-2 text-[#EAF2ED] border border-white/15 rounded-lg px-2 py-1.5 text-[13px]">
+            {businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+        </div>
+
+        <nav className="p-2 flex-1 overflow-y-auto">
+          {NAV.map((group) => {
+            const items = group.items.filter((i) => can(i.perm));
+            if (!items.length) return null;
+            return (
+              <div key={group.group}>
+                <div className="font-mono text-[9.5px] tracking-[0.16em] uppercase text-[#6D8377] px-2.5 pt-3.5 pb-1.5">{group.group}</div>
+                {items.map((item) => (
+                  <Link key={item.href} href={item.href}
+                    className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13.5px] mb-px ${
+                      path.startsWith(item.href) ? 'bg-service text-white font-semibold' : 'text-[#C3D3CA] hover:bg-white/5 hover:text-white'
+                    }`}>
+                    <span className="w-[18px] text-center opacity-90">{item.icon}</span>{item.label}
+                  </Link>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div className="px-3.5 py-3 border-t border-white/10">
+          <label className="block font-mono text-[9.5px] tracking-[0.16em] uppercase text-[#7E9689] mb-1.5" htmlFor="who">Signed in as</label>
+          <select id="who" defaultValue={typeof window !== 'undefined' ? localStorage.getItem('sf.devUser') ?? 'dev_ama' : 'dev_ama'}
+            onChange={(e) => switchUser(e.target.value)}
+            className="w-full bg-ink-2 text-[#EAF2ED] border border-white/15 rounded-lg px-2 py-1.5 text-[13px]">
+            {DEV_USERS.map((u) => <option key={u.id} value={u.id}>{u.label}</option>)}
+          </select>
+          <div className="text-[11px] text-[#7E9689] mt-1.5 leading-snug">{ROLE_HINT[active.role]}</div>
+        </div>
+      </aside>
+
+      <div className="flex flex-col min-w-0">{children}</div>
+    </div>
+  );
+}
+
+export default function AppLayout({ children }: { children: React.ReactNode }) {
+  return <SessionProvider><Shell>{children}</Shell></SessionProvider>;
+}

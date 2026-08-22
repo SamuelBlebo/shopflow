@@ -1,0 +1,457 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── TENANT ───────────────────────────
+
+model Business {
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  phoneE164   String
+  country     String  @default("GH")
+  currency    String  @default("GHS")
+  timezone    String  @default("Africa/Accra")
+  addressText String?
+  logoUrl     String?
+
+  waPhoneNumberId     String?   @unique
+  waBusinessAccountId String?
+  waAccessToken       String?
+  waVerifyToken       String?
+  waConnectedAt       DateTime?
+
+  momoMtnNumber      String?
+  momoTelecelNumber  String?
+  momoAirtelNumber   String?
+  autoVerifyPayments Boolean @default(false)
+
+  deductStockOn    StockDeductTrigger @default(DELIVERED)
+  openingHours     Json?
+  autoReplyEnabled Boolean            @default(true)
+
+  plan        Plan      @default(FREE)
+  trialEndsAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  archivedAt  DateTime?
+
+  memberships Membership[]
+  categories  Category[]
+  products    Product[]
+  customers   Customer[]
+  orders      Order[]
+  payments    Payment[]
+  movements   InventoryMovement[]
+  messages    WhatsAppMessage[]
+  qrCodes     QrCode[]
+  auditLogs   AuditLog[]
+}
+
+enum Plan {
+  FREE
+  STARTER
+  GROWTH
+  PRO
+}
+
+enum StockDeductTrigger {
+  CONFIRMED
+  DELIVERED
+}
+
+// ─────────────────────────── IDENTITY ───────────────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  phoneE164 String   @unique
+  fullName  String
+  email     String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+
+  memberships Membership[]
+  auditLogs   AuditLog[]
+}
+
+model Membership {
+  id         String    @id @default(cuid())
+  businessId String
+  userId     String
+  role       Role
+  invitedBy  String?
+  invitedAt  DateTime  @default(now())
+  acceptedAt DateTime?
+  revokedAt  DateTime?
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  KITCHEN
+  CASHIER
+}
+
+// ─────────────────────────── CATALOG ───────────────────────────
+
+model Category {
+  id         String    @id @default(cuid())
+  businessId String
+  name       String
+  sortOrder  Int       @default(0)
+  archivedAt DateTime?
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([businessId, name])
+  @@index([businessId, sortOrder])
+}
+
+model Product {
+  id            String    @id @default(cuid())
+  businessId    String
+  categoryId    String?
+  name          String
+  description   String?
+  priceMinor    Int
+  imageUrl      String?
+  imagePublicId String?
+  sku           String?
+  stockQty      Int       @default(0)
+  lowStockAt    Int       @default(5)
+  trackStock    Boolean   @default(true)
+  isAvailable   Boolean   @default(true)
+  aliases       String[]  @default([])
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  archivedAt    DateTime?
+
+  business   Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category   Category?           @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orderItems OrderItem[]
+  movements  InventoryMovement[]
+
+  @@unique([businessId, name])
+  @@index([businessId, isAvailable])
+  @@index([businessId, categoryId])
+}
+
+// ─────────────────────────── CUSTOMERS ───────────────────────────
+
+model Customer {
+  id              String    @id @default(cuid())
+  businessId      String
+  phoneE164       String
+  name            String?
+  waProfileName   String?
+  notes           String?
+  tags            String[]  @default([])
+  totalSpendMinor Int       @default(0)
+  orderCount      Int       @default(0)
+  lastOrderAt     DateTime?
+  blockedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  business Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orders   Order[]
+  messages WhatsAppMessage[]
+
+  @@unique([businessId, phoneE164])
+  @@index([businessId, lastOrderAt])
+}
+
+// ─────────────────────────── ORDERS ───────────────────────────
+
+model Order {
+  id          String      @id @default(cuid())
+  businessId  String
+  customerId  String
+  orderNumber Int
+  reference   String
+  status      OrderStatus @default(PENDING)
+  source      OrderSource @default(WHATSAPP)
+  sourceTag   String?
+
+  subtotalMinor Int
+  deliveryMinor Int @default(0)
+  discountMinor Int @default(0)
+  totalMinor    Int
+
+  paymentStatus   PaymentStatus @default(AWAITING)
+  fulfilment      Fulfilment    @default(PICKUP)
+  deliveryAddress String?
+  customerNote    String?
+  staffNote       String?
+  cancelReason    String?
+  stockDeducted   Boolean       @default(false)
+
+  placedAt        DateTime  @default(now())
+  confirmedAt     DateTime?
+  readyAt         DateTime?
+  deliveredAt     DateTime?
+  cancelledAt     DateTime?
+  createdByUserId String?
+
+  business  Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer  Customer             @relation(fields: [customerId], references: [id])
+  items     OrderItem[]
+  payments  Payment[]
+  movements InventoryMovement[]
+  messages  WhatsAppMessage[]
+  history   OrderStatusHistory[]
+
+  @@unique([businessId, reference])
+  @@index([businessId, status, placedAt])
+  @@index([businessId, placedAt])
+  @@index([customerId])
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderSource {
+  WHATSAPP
+  QR
+  MANUAL
+  API
+}
+
+enum Fulfilment {
+  PICKUP
+  DELIVERY
+  DINE_IN
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  businessId     String
+  orderId        String
+  productId      String?
+  productName    String
+  unitPriceMinor Int
+  quantity       Int
+  lineTotalMinor Int
+  note           String?
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([businessId, productId])
+}
+
+model OrderStatusHistory {
+  id         String       @id @default(cuid())
+  businessId String
+  orderId    String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  byUserId   String?
+  reason     String?
+  at         DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, at])
+}
+
+// ─────────────────────────── PAYMENTS ───────────────────────────
+
+model Payment {
+  id               String        @id @default(cuid())
+  businessId       String
+  orderId          String
+  method           PaymentMethod
+  provider         MomoProvider?
+  amountMinor      Int
+  currency         String        @default("GHS")
+  status           PaymentStatus @default(SUBMITTED)
+  externalRef      String?
+  payerPhone       String?
+  verifiedByUserId String?
+  verifiedAt       DateTime?
+  rejectedReason   String?
+  rawPayload       Json?
+  createdAt        DateTime      @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, externalRef])
+  @@index([businessId, status, createdAt])
+}
+
+enum PaymentMethod {
+  MOMO
+  CASH
+  BANK
+  CARD
+}
+
+enum MomoProvider {
+  MTN
+  TELECEL
+  AIRTELTIGO
+}
+
+enum PaymentStatus {
+  AWAITING
+  SUBMITTED
+  VERIFIED
+  REJECTED
+  REFUNDED
+}
+
+// ─────────────────────────── INVENTORY ───────────────────────────
+
+model InventoryMovement {
+  id           String         @id @default(cuid())
+  businessId   String
+  productId    String
+  orderId      String?
+  changeQty    Int
+  balanceAfter Int
+  reason       MovementReason
+  note         String?
+  byUserId     String?
+  at           DateTime       @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order    Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, productId, at])
+  @@index([orderId])
+}
+
+enum MovementReason {
+  SALE
+  RESTOCK
+  WASTAGE
+  CORRECTION
+  RETURN
+  CANCELLATION
+}
+
+// ─────────────────────────── WHATSAPP ───────────────────────────
+
+model WhatsAppMessage {
+  id              String       @id @default(cuid())
+  businessId      String
+  customerId      String?
+  orderId         String?
+  waMessageId     String
+  direction       MsgDirection
+  type            MsgType      @default(TEXT)
+  body            String?
+  mediaUrl        String?
+  templateName    String?
+  status          MsgStatus    @default(RECEIVED)
+  intent          String?
+  entities        Json?
+  confidence      Float?
+  handledByUserId String?
+  needsHuman      Boolean      @default(false)
+  rawPayload      Json?
+  sentAt          DateTime?
+  receivedAt      DateTime     @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  order    Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, waMessageId])
+  @@index([businessId, customerId, receivedAt])
+  @@index([businessId, needsHuman, receivedAt])
+}
+
+enum MsgDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MsgType {
+  TEXT
+  IMAGE
+  AUDIO
+  DOCUMENT
+  LOCATION
+  INTERACTIVE
+  TEMPLATE
+}
+
+enum MsgStatus {
+  RECEIVED
+  QUEUED
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+// ─────────────────────────── SUPPORT ───────────────────────────
+
+model QrCode {
+  id          String   @id @default(cuid())
+  businessId  String
+  label       String
+  sourceTag   String
+  prefillText String
+  scans       Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, sourceTag])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  businessId String
+  userId     String?
+  action     String
+  entity     String
+  entityId   String
+  before     Json?
+  after      Json?
+  ip         String?
+  at         DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([businessId, at])
+}
+
+model DailyRollup {
+  id           String   @id @default(cuid())
+  businessId   String
+  day          DateTime @db.Date
+  revenueMinor Int      @default(0)
+  orderCount   Int      @default(0)
+  itemCount    Int      @default(0)
+  cancelCount  Int      @default(0)
+  newCustomers Int      @default(0)
+
+  @@unique([businessId, day])
+}
