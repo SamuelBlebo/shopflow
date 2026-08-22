@@ -18,6 +18,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { PaymentsModule } from './modules/payments/payments.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { QrModule } from './modules/qr/qr.module';
 import { WhatsAppModule } from './modules/whatsapp/whatsapp.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { NluModule } from './modules/nlu/nlu.module';
@@ -38,6 +39,7 @@ import { HealthController } from './health.controller';
     InventoryModule,
     PaymentsModule,
     AnalyticsModule,
+    QrModule,
     WhatsAppModule,
   ],
   controllers: [HealthController],

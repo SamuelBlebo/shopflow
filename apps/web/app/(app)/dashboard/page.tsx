@@ -1,27 +1,59 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { get } from '@/lib/api';
 import { formatGHS } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
 import { Loading, ErrorNote } from '@/components/ui';
 
-export default function ReportsPage() {
+export default function DashboardPage() {
   const [summary, setSummary] = useState<any | null>(null);
   const [days, setDays] = useState<any[]>([]);
   const [top, setTop] = useState<any[]>([]);
+  const [lowStock, setLowStock] = useState<any[]>([]);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [board, setBoard] = useState<Record<string, any[]>>({});
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([get<any>('/analytics/summary'), get<any[]>('/analytics/revenue?days=7'), get<any[]>('/analytics/top-products')])
-      .then(([s, d, t]) => { setSummary(s); setDays(d); setTop(t); })
-      .catch((e) => setError(e.message));
+    Promise.all([
+      get<any>('/analytics/summary'),
+      get<any[]>('/analytics/revenue?days=7'),
+      get<any[]>('/analytics/top-products'),
+      get<any[]>('/inventory/alerts'),
+      get<any[]>('/payments'),
+      get<Record<string, any[]>>('/orders/board'),
+    ]).then(([s, d, t, low, pay, b]) => {
+      setSummary(s); setDays(d); setTop(t); setLowStock(low); setPayments(pay); setBoard(b);
+    }).catch((e) => setError(e.message));
   }, []);
 
   const max = Math.max(1, ...days.map((d) => d.revenueMinor));
+  const pendingOrders = board.PENDING?.length ?? 0;
+  const paymentsAwaitingMinor = payments.reduce((sum, p) => sum + p.amountMinor, 0);
+
+  const attention = [
+    pendingOrders > 0 && {
+      href: '/orders', icon: '▦',
+      body: `${pendingOrders} ${pendingOrders === 1 ? 'order needs' : 'orders need'} confirming.`,
+    },
+    lowStock.length > 0 && {
+      href: '/inventory', icon: '◫',
+      body: `${lowStock.length} ${lowStock.length === 1 ? 'item is' : 'items are'} low on stock.`,
+    },
+    payments.length > 0 && {
+      href: '/payments', icon: '₵',
+      body: `${payments.length} ${payments.length === 1 ? 'payment' : 'payments'} awaiting verification (${formatGHS(paymentsAwaitingMinor)}).`,
+    },
+    summary?.unansweredMessages > 0 && {
+      href: '/inbox', icon: '⏱',
+      body: `${summary.unansweredMessages} WhatsApp ${summary.unansweredMessages === 1 ? 'message is' : 'messages are'} waiting for a human reply.`,
+    },
+  ].filter(Boolean) as { href: string; icon: string; body: string }[];
 
   return (
     <>
-      <PageHeader title="Reports" sub="What today actually made" />
+      <PageHeader title="Dashboard" sub="What today actually made" />
       <main className="p-5 flex-1">
         {error && <ErrorNote error={error} />}
         {!summary && !error && <Loading />}
@@ -35,7 +67,21 @@ export default function ReportsPage() {
               <Stat label="From WhatsApp" value={`${summary.channelSplit?.WHATSAPP ?? 0}%`} note={`${summary.channelSplit?.QR ?? 0}% scanned the QR`} />
             </div>
 
-            <div className="grid gap-3.5" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
+            {attention.length > 0 && (
+              <div className="card p-4 mb-3.5">
+                <h2 className="text-sm font-bold mb-2">Needs your attention</h2>
+                <div className="grid gap-2">
+                  {attention.map((a) => (
+                    <Link key={a.href + a.body} href={a.href}
+                      className="flex gap-2.5 px-3 py-2.5 rounded-lg bg-gold-soft border border-[#EBD9AA] text-[13px] hover:brightness-95">
+                      <span>{a.icon}</span><div>{a.body}</div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-3.5">
               <div className="card p-4">
                 <div className="flex items-baseline gap-2.5 mb-3">
                   <h2 className="text-sm font-bold m-0">Revenue per day</h2><span className="text-xs text-muted">Last 7 days</span>
@@ -72,15 +118,6 @@ export default function ReportsPage() {
                 </table>
               </div>
             </div>
-
-            {summary.unansweredMessages > 0 && (
-              <div className="card p-4 mt-3.5">
-                <h2 className="text-sm font-bold mb-2">Needs your attention</h2>
-                <div className="flex gap-2.5 px-3 py-2.5 rounded-lg bg-gold-soft border border-[#EBD9AA] text-[13px]">
-                  ⏱ <div>{summary.unansweredMessages} WhatsApp {summary.unansweredMessages === 1 ? 'message is' : 'messages are'} waiting for a human reply.</div>
-                </div>
-              </div>
-            )}
           </>
         )}
       </main>

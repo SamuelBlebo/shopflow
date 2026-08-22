@@ -19,7 +19,7 @@ export function OnboardingChecklist({ onAddProduct }: { onAddProduct: () => void
           {can('staff.write') && <Link href="/staff" className="btn btn-ghost btn-sm">Invite</Link>}
         </ChecklistItem>
         <ChecklistItem label="Generate a QR code" hint="Print it at the till so walk-ins can order without your number.">
-          <span className="badge">Coming soon</span>
+          {can('qr.write') && <Link href="/qr" className="btn btn-ghost btn-sm">Create</Link>}
         </ChecklistItem>
       </div>
     </div>

@@ -1,8 +1,9 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { get, post } from '@/lib/api';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Modal, Toast, useToast } from '@/components/ui';
+import { Loading, ErrorNote, Empty, Modal, Toast, useToast } from '@/components/ui';
 import { useSession } from '@/components/session-provider';
 
 export default function InventoryPage() {
@@ -45,8 +46,13 @@ export default function InventoryPage() {
           </div>
         ))}
 
-        {levels && (
-          <div className="card">
+        {levels?.length === 0 && (
+          <Empty title="Nothing to track yet" hint="Stock levels come from your menu — add a product first."
+            action={<Link href="/menu" className="btn btn-g">Go to menu</Link>} />
+        )}
+
+        {!!levels?.length && (
+          <div className="card overflow-x-auto">
             <table className="w-full border-collapse">
               <thead><tr><th className="th">Item</th><th className="th">In stock</th><th className="th">Alert at</th><th className="th">Status</th><th className="th" /></tr></thead>
               <tbody>
@@ -72,27 +78,35 @@ export default function InventoryPage() {
           </div>
         )}
 
-        <div className="flex items-baseline gap-2.5 mt-6 mb-3">
-          <h2 className="text-sm font-bold m-0">Recent movements</h2>
-          <span className="text-xs text-muted">Every change is a row — nothing edits stock silently.</span>
-        </div>
-        <div className="card">
-          <table className="w-full border-collapse">
-            <thead><tr><th className="th">When</th><th className="th">Item</th><th className="th">Change</th><th className="th">Reason</th></tr></thead>
-            <tbody>
-              {movements.map((m) => (
-                <tr key={m.id}>
-                  <td className="td time">{new Date(m.at).toLocaleString('en-GH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-                  <td className="td">{m.product?.name}</td>
-                  <td className="td data font-bold" style={{ color: m.changeQty < 0 ? '#C0402B' : '#1E7A4F' }}>
-                    {m.changeQty > 0 ? '+' : ''}{m.changeQty}
-                  </td>
-                  <td className="td text-muted">{m.note ?? m.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {!!levels?.length && (
+          <>
+            <div className="flex items-baseline gap-2.5 mt-6 mb-3">
+              <h2 className="text-sm font-bold m-0">Recent movements</h2>
+              <span className="text-xs text-muted">Every change is a row — nothing edits stock silently.</span>
+            </div>
+            {movements.length === 0 ? (
+              <Empty title="No stock movements yet" hint="Restocks, sales, and corrections will show up here." />
+            ) : (
+              <div className="card overflow-x-auto">
+                <table className="w-full border-collapse">
+                  <thead><tr><th className="th">When</th><th className="th">Item</th><th className="th">Change</th><th className="th">Reason</th></tr></thead>
+                  <tbody>
+                    {movements.map((m) => (
+                      <tr key={m.id}>
+                        <td className="td time">{new Date(m.at).toLocaleString('en-GH', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                        <td className="td">{m.product?.name}</td>
+                        <td className="td data font-bold" style={{ color: m.changeQty < 0 ? '#C0402B' : '#1E7A4F' }}>
+                          {m.changeQty > 0 ? '+' : ''}{m.changeQty}
+                        </td>
+                        <td className="td text-muted">{m.note ?? m.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
       </main>
 
       {restocking && (

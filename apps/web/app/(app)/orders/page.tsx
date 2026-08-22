@@ -74,18 +74,18 @@ export default function OrdersPage() {
         {!board && !error && <Loading what="Loading the board" />}
 
         {board && (
-          <div className="flex gap-3 overflow-x-auto pb-3">
+          <div className="flex gap-3 overflow-x-auto pb-3 snap-x snap-mandatory">
             {COLUMNS.map((col) => {
               const list = board[col.key] ?? [];
               return (
-                <div key={col.key} className="min-w-[216px] flex-1 bg-white/60 border border-line rounded-[10px] flex flex-col">
+                <div key={col.key} className="min-w-[216px] flex-1 bg-white/60 border border-line rounded-[10px] flex flex-col snap-start">
                   <div className="px-3 py-2.5 border-b border-line flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full" style={{ background: col.dot }} />
                     <span className="text-xs font-bold">{col.name}</span>
                     <span className="ml-auto font-mono text-[11px] text-muted">{list.length}</span>
                   </div>
                   <div className="p-2.5 flex flex-col gap-2 min-h-[80px]">
-                    {list.length === 0 && <div className="text-xs text-muted px-0.5 py-1.5">Empty</div>}
+                    {list.length === 0 && <div className="text-xs text-muted px-0.5 py-1.5">No orders here yet</div>}
                     {list.map((order) => (
                       <button key={order.id} onClick={() => advance(order)} disabled={!can('orders.write')}
                         className="card p-2.5 text-left w-full hover:border-service disabled:hover:border-line">

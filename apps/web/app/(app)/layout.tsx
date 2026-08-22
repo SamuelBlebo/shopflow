@@ -1,4 +1,5 @@
 'use client';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { SessionProvider, useSession } from '@/components/session-provider';
@@ -15,6 +16,7 @@ const DEV_USERS = [
 function Shell({ children }: { children: React.ReactNode }) {
   const { loading, error, errorStatus, businesses, active, can, switchBusiness, switchUser } = useSession();
   const path = usePathname();
+  const [navOpen, setNavOpen] = useState(false);
 
   if (loading) return <div className="p-10"><Loading what="Opening your shop" /></div>;
   if (errorStatus === 403) {
@@ -51,11 +53,22 @@ function Shell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="grid grid-cols-[236px_1fr] min-h-screen max-lg:grid-cols-1">
-      <aside className="bg-ink text-[#DCE6DF] flex flex-col sticky top-0 h-screen max-lg:relative max-lg:h-auto">
-        <div className="px-4 pt-5 pb-4 border-b border-white/10">
-          <div className="font-extrabold text-[19px] -tracking-[0.5px]">Shop<span className="text-gold">Flow</span></div>
-          <div className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#7E9689] mt-0.5">WhatsApp business OS</div>
+    <div className="lg:grid lg:grid-cols-[236px_1fr] min-h-screen">
+      <div className="lg:hidden sticky top-0 z-20 bg-ink text-white flex items-center gap-3 px-4 py-3">
+        <button onClick={() => setNavOpen(true)} aria-label="Open menu" className="text-[20px] leading-none px-1">☰</button>
+        <div className="font-extrabold text-[16px] -tracking-[0.5px]">Shop<span className="text-gold">Flow</span></div>
+      </div>
+
+      {navOpen && <div className="lg:hidden fixed inset-0 bg-ink/50 z-30" onClick={() => setNavOpen(false)} />}
+
+      <aside className={`bg-ink text-[#DCE6DF] flex flex-col fixed inset-y-0 left-0 z-40 w-[236px] transform transition-transform duration-200
+        lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:z-auto ${navOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="px-4 pt-5 pb-4 border-b border-white/10 flex items-center justify-between">
+          <div>
+            <div className="font-extrabold text-[19px] -tracking-[0.5px]">Shop<span className="text-gold">Flow</span></div>
+            <div className="font-mono text-[10px] tracking-[0.14em] uppercase text-[#7E9689] mt-0.5">WhatsApp business OS</div>
+          </div>
+          <button onClick={() => setNavOpen(false)} aria-label="Close menu" className="lg:hidden text-[18px] leading-none px-1 text-[#7E9689]">✕</button>
         </div>
 
         <div className="px-3.5 py-3 border-b border-white/10">
@@ -74,7 +87,7 @@ function Shell({ children }: { children: React.ReactNode }) {
               <div key={group.group}>
                 <div className="font-mono text-[9.5px] tracking-[0.16em] uppercase text-[#6D8377] px-2.5 pt-3.5 pb-1.5">{group.group}</div>
                 {items.map((item) => (
-                  <Link key={item.href} href={item.href}
+                  <Link key={item.href} href={item.href} onClick={() => setNavOpen(false)}
                     className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13.5px] mb-px ${
                       path.startsWith(item.href) ? 'bg-service text-white font-semibold' : 'text-[#C3D3CA] hover:bg-white/5 hover:text-white'
                     }`}>

@@ -20,10 +20,11 @@ export const NAV = [
   ]},
   { group: 'Grow', items: [
     { href: '/customers', label: 'Customers', icon: '◍',  perm: 'customers.read' },
-    { href: '/reports',   label: 'Reports',   icon: '◔',  perm: 'analytics.read' },
+    { href: '/dashboard', label: 'Dashboard', icon: '◔',  perm: 'analytics.read' },
   ]},
   { group: 'Setup', items: [
     { href: '/staff',     label: 'Staff & roles', icon: '◉', perm: 'staff.read' },
+    { href: '/qr',        label: 'QR codes',      icon: '▣', perm: 'qr.read' },
     { href: '/settings',  label: 'Settings',      icon: '⚙', perm: 'settings.read' },
   ]},
 ] as const;

@@ -38,7 +38,7 @@ export default function PaymentsPage() {
         {queue?.length === 0 && <Empty title="Nothing waiting" hint="Every order is settled." />}
 
         {!!queue?.length && (
-          <div className="card">
+          <div className="card overflow-x-auto">
             <table className="w-full border-collapse">
               <thead><tr>
                 <th className="th">Ref</th><th className="th">Order</th><th className="th">Customer</th>
