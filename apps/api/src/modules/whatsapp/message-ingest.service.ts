@@ -52,12 +52,13 @@ export class MessageIngestService {
     });
   }
 
-  private async ingestMessage(business: any, message: any, contact: any) {
+  /** Public so a caller outside a real Meta webhook (e.g. demo simulation) can drive the exact same pipeline. */
+  async ingestMessage(business: any, message: any, contact: any) {
     // Idempotency: Meta retries. The unique index is the guard.
     const already = await this.prisma.whatsAppMessage.findUnique({
       where: { businessId_waMessageId: { businessId: business.id, waMessageId: message.id } },
     });
-    if (already) return;
+    if (already) return already;
 
     const customer = await this.customers.upsertByPhone(message.from, contact?.profile?.name, business.id);
     const body = message.text?.body ?? message.button?.text ?? null;
@@ -92,6 +93,7 @@ export class MessageIngestService {
     });
 
     if (business.autoReplyEnabled) await this.autoReply(business, customer, intent, catalog);
+    return saved;
   }
 
   /**

@@ -14,6 +14,6 @@ import { RealtimeModule } from '../realtime/realtime.module';
   imports: [NluModule, CustomersModule, CatalogModule, RealtimeModule],
   controllers: [WebhookController, WhatsAppController],
   providers: [WhatsAppClient, MessageIngestService, ConversationService, IngestQueue],
-  exports: [WhatsAppClient],
+  exports: [WhatsAppClient, MessageIngestService, ConversationService],
 })
 export class WhatsAppModule {}

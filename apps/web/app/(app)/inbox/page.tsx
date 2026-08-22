@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, post } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { formatGHS } from '@/lib/money';
@@ -13,6 +13,33 @@ interface Draft {
   totalMinor?: number; unmatched?: string[]; matchedPhrases?: string[];
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  QUEUED: 'Queued', SENT: 'Sent ✓', DELIVERED: 'Delivered ✓✓', READ: 'Read ✓✓', FAILED: 'Failed',
+};
+
+function initials(name?: string | null) {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const s = (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '');
+  return (s || '?').toUpperCase();
+}
+
+function timeAgo(iso: string) {
+  const mins = Math.floor((Date.now() - +new Date(iso)) / 60000);
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return new Date(iso).toLocaleDateString('en-GH', { day: '2-digit', month: 'short' });
+}
+
+function Avatar({ name }: { name?: string | null }) {
+  return (
+    <div className="w-8 h-8 rounded-full bg-ink text-white flex items-center justify-center text-[11px] font-bold shrink-0">
+      {initials(name)}
+    </div>
+  );
+}
+
 export default function InboxPage() {
   const { can } = useSession();
   const [threads, setThreads] = useState<any[] | null>(null);
@@ -21,6 +48,8 @@ export default function InboxPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reply, setReply] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [typingCustomerId, setTypingCustomerId] = useState<string | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toast = useToast();
 
   const loadThreads = useCallback(async () => {
@@ -41,8 +70,18 @@ export default function InboxPage() {
   useEffect(() => {
     const socket = getSocket();
     const onMessage = () => { void loadThreads(); if (activeId) void loadThread(activeId); };
+    const onTyping = (payload: { customerId: string }) => {
+      setTypingCustomerId(payload.customerId);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+      typingTimer.current = setTimeout(() => setTypingCustomerId(null), 2500);
+    };
     socket.on('message.received', onMessage);
-    return () => { socket.off('message.received', onMessage); };
+    socket.on('customer.typing', onTyping);
+    return () => {
+      socket.off('message.received', onMessage);
+      socket.off('customer.typing', onTyping);
+      if (typingTimer.current) clearTimeout(typingTimer.current);
+    };
   }, [activeId, loadThreads, loadThread]);
 
   /** Reads the chat into a draft ticket. Writes nothing until Create order. */
@@ -98,15 +137,21 @@ export default function InboxPage() {
             <div className="card overflow-y-auto">
               {threads.map((t) => (
                 <button key={t.customerId} onClick={() => { setActiveId(t.customerId); setDraft(null); }}
-                  className={`block w-full text-left border-b border-line-soft px-3.5 py-3 hover:bg-paper ${
+                  className={`w-full text-left border-b border-line-soft px-3.5 py-3 hover:bg-paper flex gap-2.5 ${
                     activeId === t.customerId ? 'bg-service-soft border-l-[3px] border-l-service pl-3' : ''}`}>
-                  <div className="font-semibold text-[13.5px] flex items-center gap-2">
-                    {t.name ?? t.waProfileName ?? t.phoneE164}
-                    {t.unread > 0 && <span className="ml-auto w-[7px] h-[7px] rounded-full bg-pepper" />}
-                  </div>
-                  <div className="phone text-[11px] text-muted">{t.phoneE164}</div>
-                  <div className="text-xs text-muted mt-1 truncate">
-                    {t.direction === 'OUTBOUND' ? 'You: ' : ''}{t.body}
+                  <Avatar name={t.name ?? t.waProfileName} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-semibold text-[13.5px] flex items-center gap-2">
+                      <span className="truncate">{t.name ?? t.waProfileName ?? t.phoneE164}</span>
+                      {t.unread > 0 && <span className="badge badge-r ml-auto shrink-0">Needs reply</span>}
+                    </div>
+                    <div className="phone text-[11px] text-muted">{t.phoneE164}</div>
+                    <div className="flex items-center gap-1.5 mt-1">
+                      <span className="text-xs text-muted truncate">
+                        {t.direction === 'OUTBOUND' ? 'You: ' : ''}{t.body}
+                      </span>
+                      <span className="text-[10.5px] text-muted shrink-0 ml-auto">{timeAgo(t.receivedAt)}</span>
+                    </div>
                   </div>
                 </button>
               ))}
@@ -117,6 +162,7 @@ export default function InboxPage() {
               {thread && (
                 <>
                   <div className="px-4 py-3 border-b border-line flex items-center gap-2.5">
+                    <Avatar name={thread.customer.name} />
                     <div>
                       <div className="font-bold">{thread.customer.name ?? thread.customer.phoneE164}</div>
                       <div className="phone text-[11px] text-muted">{thread.customer.phoneE164}</div>
@@ -127,19 +173,27 @@ export default function InboxPage() {
 
                   <div className="flex-1 overflow-y-auto p-4 bg-white">
                     {thread.messages.map((m: any) => (
-                      <div key={m.id} className={`max-w-[74%] px-3 py-2.5 rounded-xl mb-2.5 text-[13.5px] ${
+                      <div key={m.id} className={`msg-in max-w-[74%] px-3 py-2.5 rounded-xl mb-2.5 text-[13.5px] ${
                         m.direction === 'INBOUND'
                           ? 'bg-paper border border-line-soft rounded-bl-[3px]'
                           : 'bg-service-soft border border-[#CBE4D7] ml-auto rounded-br-[3px]'}`}>
                         {m.body}
-                        <span className="time block text-[10px] text-muted mt-1">
+                        <span className="time flex items-center gap-1.5 text-[10px] text-muted mt-1">
                           {new Date(m.receivedAt).toLocaleTimeString('en-GH', { hour: '2-digit', minute: '2-digit' })}
+                          {m.direction === 'OUTBOUND' && m.status && (
+                            <span className={m.status === 'FAILED' ? 'text-pepper' : ''}>· {STATUS_LABEL[m.status] ?? m.status}</span>
+                          )}
                         </span>
                         {m.direction === 'INBOUND' && m.intent === 'ORDER' && can('orders.write') && (
                           <button className="btn btn-sm btn-g mt-2" onClick={() => readOrder(m.id)}>Read order</button>
                         )}
                       </div>
                     ))}
+                    {typingCustomerId === activeId && (
+                      <div className="msg-in max-w-[74%] px-3 py-2.5 rounded-xl mb-2.5 bg-paper border border-line-soft rounded-bl-[3px] text-muted text-[13px] italic">
+                        typing…
+                      </div>
+                    )}
                   </div>
 
                   <div className="px-4 py-3 border-t border-line flex gap-2 items-center">

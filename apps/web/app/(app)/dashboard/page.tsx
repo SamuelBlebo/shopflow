@@ -1,12 +1,15 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { get } from '@/lib/api';
+import { get, post } from '@/lib/api';
+import { getSocket } from '@/lib/socket';
 import { formatGHS } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote } from '@/components/ui';
+import { Loading, ErrorNote, Toast, useToast } from '@/components/ui';
+import { useSession } from '@/components/session-provider';
 
 export default function DashboardPage() {
+  const { can } = useSession();
   const [summary, setSummary] = useState<any | null>(null);
   const [days, setDays] = useState<any[]>([]);
   const [top, setTop] = useState<any[]>([]);
@@ -14,8 +17,10 @@ export default function DashboardPage() {
   const [payments, setPayments] = useState<any[]>([]);
   const [board, setBoard] = useState<Record<string, any[]>>({});
   const [error, setError] = useState<string | null>(null);
+  const [demoRunning, setDemoRunning] = useState(false);
+  const toast = useToast();
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([
       get<any>('/analytics/summary'),
       get<any[]>('/analytics/revenue?days=7'),
@@ -27,6 +32,34 @@ export default function DashboardPage() {
       setSummary(s); setDays(d); setTop(t); setLowStock(low); setPayments(pay); setBoard(b);
     }).catch((e) => setError(e.message));
   }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  // Live: a demo run (or any real order) moves these numbers without a refresh.
+  useEffect(() => {
+    const socket = getSocket();
+    const refresh = () => load();
+    socket.on('order.created', refresh);
+    socket.on('order.updated', refresh);
+    return () => { socket.off('order.created', refresh); socket.off('order.updated', refresh); };
+  }, [load]);
+
+  async function runDemo() {
+    setDemoRunning(true);
+    try {
+      await post('/demo/run');
+      toast.show('Demo order started — watch the inbox and orders board');
+      setTimeout(() => setDemoRunning(false), 15000);
+    } catch (e) {
+      toast.show((e as Error).message);
+      setDemoRunning(false);
+    }
+  }
+
+  async function resetDemo() {
+    try { await post('/demo/reset'); toast.show('Demo reset'); setDemoRunning(false); load(); }
+    catch (e) { toast.show((e as Error).message); }
+  }
 
   const max = Math.max(1, ...days.map((d) => d.revenueMinor));
   const pendingOrders = board.PENDING?.length ?? 0;
@@ -53,7 +86,15 @@ export default function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" sub="What today actually made" />
+      <PageHeader title="Dashboard" sub="What today actually made"
+        right={can('orders.write') ? (
+          <>
+            <button className="btn btn-sm btn-ghost" onClick={resetDemo}>Reset demo</button>
+            <button className="btn btn-sm" onClick={runDemo} disabled={demoRunning}>
+              {demoRunning ? 'Running…' : 'Run demo order'}
+            </button>
+          </>
+        ) : null} />
       <main className="p-5 flex-1">
         {error && <ErrorNote error={error} />}
         {!summary && !error && <Loading />}
@@ -121,6 +162,7 @@ export default function DashboardPage() {
           </>
         )}
       </main>
+      <Toast message={toast.message} onDone={toast.clear} />
     </>
   );
 }
