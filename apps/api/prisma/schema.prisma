@@ -10,15 +10,16 @@ datasource db {
 // ─────────────────────────── TENANT ───────────────────────────
 
 model Business {
-  id          String  @id @default(cuid())
-  name        String
-  slug        String  @unique
-  phoneE164   String
-  country     String  @default("GH")
-  currency    String  @default("GHS")
-  timezone    String  @default("Africa/Accra")
-  addressText String?
-  logoUrl     String?
+  id           String  @id @default(cuid())
+  name         String
+  slug         String  @unique
+  phoneE164    String
+  businessType String?
+  country      String  @default("GH")
+  currency     String  @default("GHS")
+  timezone     String  @default("Africa/Accra")
+  addressText  String?
+  logoUrl      String?
 
   waPhoneNumberId     String?   @unique
   waBusinessAccountId String?

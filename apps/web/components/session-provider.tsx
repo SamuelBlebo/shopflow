@@ -1,6 +1,6 @@
 'use client';
 import { createContext, useContext, useEffect, useState } from 'react';
-import { get, session } from '@/lib/api';
+import { ApiError, get, session } from '@/lib/api';
 import { resetSocket } from '@/lib/socket';
 import type { Role } from '@/lib/permissions';
 
@@ -12,6 +12,8 @@ export interface BusinessSummary {
 interface SessionState {
   loading: boolean;
   error: string | null;
+  /** HTTP status behind `error`, when known — e.g. 403 means "no ShopFlow account for this session". */
+  errorStatus: number | null;
   user: { id: string; fullName: string } | null;
   businesses: BusinessSummary[];
   active: BusinessSummary | null;
@@ -29,19 +31,20 @@ export const useSession = () => {
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<Omit<SessionState, 'can' | 'switchBusiness' | 'switchUser'>>({
-    loading: true, error: null, user: null, businesses: [], active: null,
+    loading: true, error: null, errorStatus: null, user: null, businesses: [], active: null,
   });
 
   async function load() {
-    setState((s) => ({ ...s, loading: true, error: null }));
+    setState((s) => ({ ...s, loading: true, error: null, errorStatus: null }));
     try {
       const me = await get<{ user: any; businesses: BusinessSummary[] }>('/me');
       const stored = session.businessId;
       const active = me.businesses.find((b) => b.id === stored) ?? me.businesses[0] ?? null;
       if (active) session.businessId = active.id;
-      setState({ loading: false, error: null, user: me.user, businesses: me.businesses, active });
+      setState({ loading: false, error: null, errorStatus: null, user: me.user, businesses: me.businesses, active });
     } catch (err) {
-      setState((s) => ({ ...s, loading: false, error: (err as Error).message }));
+      const status = err instanceof ApiError ? err.status : null;
+      setState((s) => ({ ...s, loading: false, error: (err as Error).message, errorStatus: status }));
     }
   }
 

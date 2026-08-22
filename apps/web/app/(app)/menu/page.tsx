@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { get, post, patch } from '@/lib/api';
 import { formatGHS, toMinor } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Empty, Modal, Toast, useToast } from '@/components/ui';
+import { Loading, ErrorNote, Modal, Toast, useToast } from '@/components/ui';
 import { useSession } from '@/components/session-provider';
+import { OnboardingChecklist } from '@/components/onboarding-checklist';
 
 export default function MenuPage() {
   const { can } = useSession();
@@ -67,8 +68,7 @@ export default function MenuPage() {
         {error && <ErrorNote error={error} retry={load} />}
         {!products && !error && <Loading />}
         {products?.length === 0 && (
-          <Empty title="Your menu is empty" hint="Paste the menu you already have — one item per line, price at the end."
-            action={<button className="btn btn-g" onClick={() => setImporting(true)}>Paste a menu</button>} />
+          <OnboardingChecklist onAddProduct={() => setEditing({ name: '', price: '', stockQty: 0, lowStockAt: 5 })} />
         )}
 
         {!!products?.length && (

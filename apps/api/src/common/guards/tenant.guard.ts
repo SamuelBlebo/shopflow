@@ -16,12 +16,17 @@ export class TenantGuard implements CanActivate {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, [ctx.getHandler(), ctx.getClass()])) return true;
 
     const req = ctx.switchToHttp().getRequest();
+    const path: string = req.originalUrl ?? req.url;
+
+    // Signup bootstrap: no ShopFlow User row exists yet for this Clerk identity.
+    // The handler upserts one from req.auth.clerkId, so skip the existence check here.
+    if (req.method === 'POST' && path.startsWith('/v1/me')) return true;
+
     const user = await this.prisma.user.findUnique({ where: { clerkId: req.auth.clerkId } });
     if (!user) throw new ForbiddenException('No ShopFlow account for this session.');
     req.auth.userId = user.id;
 
     // Routes that legitimately have no business yet.
-    const path: string = req.originalUrl ?? req.url;
     if (path.startsWith('/v1/me') || (req.method === 'POST' && path.startsWith('/v1/businesses'))) return true;
 
     const businessId = req.headers['x-business-id'];

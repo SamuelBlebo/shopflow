@@ -32,6 +32,13 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   return res.status === 204 ? (null as T) : res.json();
 }
 
+/**
+ * Temporary stand-in for real Clerk identities: a phone number maps to a
+ * stable pseudo-user so signup and login can share one lookup key. Swap for
+ * real Clerk session tokens later — nothing else in the app depends on this shape.
+ */
+export const devUserForPhone = (phone: string) => `dev_${phone.replace(/\D/g, '')}`;
+
 export const get = <T>(p: string) => api<T>(p);
 export const post = <T>(p: string, body?: unknown) => api<T>(p, { method: 'POST', body: JSON.stringify(body ?? {}) });
 export const patch = <T>(p: string, body: unknown) => api<T>(p, { method: 'PATCH', body: JSON.stringify(body) });

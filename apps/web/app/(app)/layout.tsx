@@ -13,18 +13,42 @@ const DEV_USERS = [
 ];
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { loading, error, businesses, active, can, switchBusiness, switchUser } = useSession();
+  const { loading, error, errorStatus, businesses, active, can, switchBusiness, switchUser } = useSession();
   const path = usePathname();
 
   if (loading) return <div className="p-10"><Loading what="Opening your shop" /></div>;
-  if (error) {
+  if (errorStatus === 403) {
     return (
-      <div className="p-10 max-w-lg mx-auto">
-        <ErrorNote error={`${error} — is the API running on port 4000, and have you seeded the database?`} />
+      <div className="p-10 max-w-md mx-auto text-center">
+        <div className="card p-6">
+          <div className="font-semibold text-[15px]">Let's get you set up</div>
+          <div className="text-muted text-[13px] mt-1.5">We couldn't find a ShopFlow account for this session.</div>
+          <div className="flex items-center justify-center gap-2 mt-4">
+            <Link href="/signup" className="btn btn-g btn-sm">Sign up</Link>
+            <Link href="/login" className="btn btn-ghost btn-sm">Log in</Link>
+          </div>
+        </div>
       </div>
     );
   }
-  if (!active) return <div className="p-10"><ErrorNote error="This account has no business yet. Seed the database first." /></div>;
+  if (error) {
+    return (
+      <div className="p-10 max-w-lg mx-auto">
+        <ErrorNote error={`${error} — is the API running on port 4000?`} />
+      </div>
+    );
+  }
+  if (!active) {
+    return (
+      <div className="p-10 max-w-md mx-auto text-center">
+        <div className="card p-6">
+          <div className="font-semibold text-[15px]">Create your business</div>
+          <div className="text-muted text-[13px] mt-1.5">This account isn't attached to a shop yet.</div>
+          <Link href="/onboarding" className="btn btn-g btn-sm inline-block mt-4">Set up my shop</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-[236px_1fr] min-h-screen max-lg:grid-cols-1">

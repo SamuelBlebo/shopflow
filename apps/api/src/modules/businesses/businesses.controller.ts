@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, ConflictException, Controller, Get, Param, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { RequirePermission } from '../../common/decorators';
 import { ZodPipe } from '../../common/zod.pipe';
@@ -11,6 +11,12 @@ const createBusinessSchema = z.object({
   name: z.string().min(2),
   phoneE164: z.string().min(9),
   addressText: z.string().optional(),
+  businessType: z.string().optional(),
+});
+
+const bootstrapUserSchema = z.object({
+  fullName: z.string().min(1),
+  phoneE164: z.string().min(9),
 });
 
 const inviteSchema = z.object({
@@ -43,6 +49,22 @@ export class BusinessesController {
         whatsappConnected: !!m.business.waPhoneNumberId,
       })),
     };
+  }
+
+  /** Signup bootstrap: create (or update) the ShopFlow User row for the current Clerk identity. */
+  @Post('me')
+  async bootstrap(@Req() req: any, @Body(new ZodPipe(bootstrapUserSchema)) dto: z.infer<typeof bootstrapUserSchema>) {
+    const phoneE164 = toE164(dto.phoneE164);
+    try {
+      return await this.prisma.user.upsert({
+        where: { clerkId: req.auth.clerkId },
+        create: { clerkId: req.auth.clerkId, fullName: dto.fullName, phoneE164 },
+        update: { fullName: dto.fullName, phoneE164 },
+      });
+    } catch (err: any) {
+      if (err.code === 'P2002') throw new ConflictException('An account with this phone number already exists.');
+      throw err;
+    }
   }
 
   @Post('businesses')
