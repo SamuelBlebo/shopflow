@@ -5,7 +5,7 @@ import { getSocket } from '@/lib/socket';
 import { formatGHS } from '@/lib/money';
 import { useSession } from '@/components/session-provider';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Toast, useToast } from '@/components/ui';
+import { Avatar, Loading, ErrorNote, Toast, useToast } from '@/components/ui';
 
 const COLUMNS = [
   { key: 'PENDING', name: 'Pending', dot: '#8A5D00' },
@@ -95,7 +95,10 @@ export default function OrdersPage() {
                             {order.paymentStatus === 'VERIFIED' ? 'PAID' : 'UNPAID'}
                           </span>
                         </div>
-                        <div className="font-semibold text-[13px] mt-1">{order.customer?.name ?? order.customer?.phoneE164}</div>
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          <Avatar name={order.customer?.name} size={5} />
+                          <div className="font-semibold text-[13px]">{order.customer?.name ?? order.customer?.phoneE164}</div>
+                        </div>
                         <div className="text-xs text-muted mt-0.5">
                           {order.items.map((i: any) => `${i.quantity}× ${i.productName}`).join(', ')}
                         </div>

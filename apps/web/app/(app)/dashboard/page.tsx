@@ -5,7 +5,7 @@ import { get, post } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { formatGHS } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Toast, useToast } from '@/components/ui';
+import { Loading, ErrorNote, Toast, useToast, useCountUp } from '@/components/ui';
 import { useSession } from '@/components/session-provider';
 
 export default function DashboardPage() {
@@ -39,9 +39,24 @@ export default function DashboardPage() {
   useEffect(() => {
     const socket = getSocket();
     const refresh = () => load();
-    socket.on('order.created', refresh);
-    socket.on('order.updated', refresh);
-    return () => { socket.off('order.created', refresh); socket.off('order.updated', refresh); };
+    const onOrderCreated = (order: any) => { toast.show(`New order — ${order.reference}`); refresh(); };
+    const onOrderUpdated = (payload: { order: any; from: string }) => {
+      if (payload.order.status === 'READY') toast.show(`Order ready — ${payload.order.reference}`);
+      refresh();
+    };
+    const onLowStock = (e: { name: string }) => toast.show(`Low stock — ${e.name}`);
+    const onPayment = (e: { amountMinor: number }) => toast.show(`Payment received — ${formatGHS(e.amountMinor)}`);
+    socket.on('order.created', onOrderCreated);
+    socket.on('order.updated', onOrderUpdated);
+    socket.on('inventory.low', onLowStock);
+    socket.on('payment.received', onPayment);
+    return () => {
+      socket.off('order.created', onOrderCreated);
+      socket.off('order.updated', onOrderUpdated);
+      socket.off('inventory.low', onLowStock);
+      socket.off('payment.received', onPayment);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   async function runDemo() {
@@ -67,22 +82,22 @@ export default function DashboardPage() {
 
   const attention = [
     pendingOrders > 0 && {
-      href: '/orders', icon: '▦',
-      body: `${pendingOrders} ${pendingOrders === 1 ? 'order needs' : 'orders need'} confirming.`,
+      href: '/orders', icon: '▦', count: pendingOrders,
+      label: (n: number) => `${n === 1 ? 'order needs' : 'orders need'} confirming.`,
     },
     lowStock.length > 0 && {
-      href: '/inventory', icon: '◫',
-      body: `${lowStock.length} ${lowStock.length === 1 ? 'item is' : 'items are'} low on stock.`,
+      href: '/inventory', icon: '◫', count: lowStock.length,
+      label: (n: number) => `${n === 1 ? 'item is' : 'items are'} low on stock.`,
     },
     payments.length > 0 && {
-      href: '/payments', icon: '₵',
-      body: `${payments.length} ${payments.length === 1 ? 'payment' : 'payments'} awaiting verification (${formatGHS(paymentsAwaitingMinor)}).`,
+      href: '/payments', icon: '₵', count: payments.length,
+      label: (n: number) => `${n === 1 ? 'payment' : 'payments'} awaiting verification (${formatGHS(paymentsAwaitingMinor)}).`,
     },
     summary?.unansweredMessages > 0 && {
-      href: '/inbox', icon: '⏱',
-      body: `${summary.unansweredMessages} WhatsApp ${summary.unansweredMessages === 1 ? 'message is' : 'messages are'} waiting for a human reply.`,
+      href: '/inbox', icon: '⏱', count: summary.unansweredMessages,
+      label: (n: number) => `WhatsApp ${n === 1 ? 'message is' : 'messages are'} waiting for a human reply.`,
     },
-  ].filter(Boolean) as { href: string; icon: string; body: string }[];
+  ].filter(Boolean) as { href: string; icon: string; count: number; label: (n: number) => string }[];
 
   return (
     <>
@@ -102,10 +117,11 @@ export default function DashboardPage() {
         {summary && (
           <>
             <div className="grid gap-3 mb-4" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))' }}>
-              <Stat label="Revenue today" value={formatGHS(summary.revenueTodayMinor)} />
-              <Stat label="Revenue this month" value={formatGHS(summary.revenueMonthMinor)} />
-              <Stat label="Orders today" value={String(summary.ordersToday)} note={`${formatGHS(summary.averageTicketMinor)} average ticket`} />
-              <Stat label="From WhatsApp" value={`${summary.channelSplit?.WHATSAPP ?? 0}%`} note={`${summary.channelSplit?.QR ?? 0}% scanned the QR`} />
+              <Stat label="Revenue today" value={summary.revenueTodayMinor} format={formatGHS} />
+              <Stat label="Revenue this month" value={summary.revenueMonthMinor} format={formatGHS} />
+              <Stat label="Orders today" value={summary.ordersToday} note={`${formatGHS(summary.averageTicketMinor)} average ticket`} />
+              <Stat label="From WhatsApp" value={summary.channelSplit?.WHATSAPP ?? 0} format={(n) => `${n}%`}
+                note={`${summary.channelSplit?.QR ?? 0}% scanned the QR`} />
             </div>
 
             {attention.length > 0 && (
@@ -113,10 +129,7 @@ export default function DashboardPage() {
                 <h2 className="text-sm font-bold mb-2">Needs your attention</h2>
                 <div className="grid gap-2">
                   {attention.map((a) => (
-                    <Link key={a.href + a.body} href={a.href}
-                      className="flex gap-2.5 px-3 py-2.5 rounded-lg bg-gold-soft border border-[#EBD9AA] text-[13px] hover:brightness-95">
-                      <span>{a.icon}</span><div>{a.body}</div>
-                    </Link>
+                    <AttentionRow key={a.href + a.icon} {...a} />
                   ))}
                 </div>
               </div>
@@ -167,12 +180,25 @@ export default function DashboardPage() {
   );
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+function Stat({ label, value, note, format = String }: { label: string; value: number; note?: string; format?: (n: number) => string }) {
+  const animated = useCountUp(value);
   return (
     <div className="card p-3.5">
       <div className="eyebrow">{label}</div>
-      <div className="font-mono text-[25px] font-bold -tracking-[1px] mt-1.5 tabular-nums">{value}</div>
+      <div className="font-mono text-[25px] font-bold -tracking-[1px] mt-1.5 tabular-nums">{format(animated)}</div>
       {note && <div className="text-[11.5px] text-muted mt-0.5">{note}</div>}
     </div>
+  );
+}
+
+function AttentionRow({ href, icon, count, label }: { href: string; icon: string; count: number; label: (n: number) => string }) {
+  const animated = useCountUp(count);
+  return (
+    <Link href={href}
+      className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-gold-soft border border-[#EBD9AA] text-[13px] hover:brightness-95">
+      <span>{icon}</span>
+      <span className="font-mono font-bold tabular-nums">{animated}</span>
+      <div>{label(count)}</div>
+    </Link>
   );
 }

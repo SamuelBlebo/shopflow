@@ -4,7 +4,7 @@ import { get, post } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { formatGHS } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Empty, Toast, useToast } from '@/components/ui';
+import { Avatar, Loading, ErrorNote, Empty, Toast, useToast } from '@/components/ui';
 import { useSession } from '@/components/session-provider';
 
 interface Draft {
@@ -17,12 +17,6 @@ const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Queued', SENT: 'Sent ✓', DELIVERED: 'Delivered ✓✓', READ: 'Read ✓✓', FAILED: 'Failed',
 };
 
-function initials(name?: string | null) {
-  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
-  const s = (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '');
-  return (s || '?').toUpperCase();
-}
-
 function timeAgo(iso: string) {
   const mins = Math.floor((Date.now() - +new Date(iso)) / 60000);
   if (mins < 1) return 'now';
@@ -30,14 +24,6 @@ function timeAgo(iso: string) {
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
   return new Date(iso).toLocaleDateString('en-GH', { day: '2-digit', month: 'short' });
-}
-
-function Avatar({ name }: { name?: string | null }) {
-  return (
-    <div className="w-8 h-8 rounded-full bg-ink text-white flex items-center justify-center text-[11px] font-bold shrink-0">
-      {initials(name)}
-    </div>
-  );
 }
 
 export default function InboxPage() {
@@ -69,7 +55,14 @@ export default function InboxPage() {
 
   useEffect(() => {
     const socket = getSocket();
-    const onMessage = () => { void loadThreads(); if (activeId) void loadThread(activeId); };
+    const onMessage = (payload: { customerId?: string }) => {
+      void loadThreads();
+      if (activeId) void loadThread(activeId);
+      // The message that ends "typing…" just arrived — don't wait out the timeout to clear it.
+      if (payload?.customerId) {
+        setTypingCustomerId((current) => (current === payload.customerId ? null : current));
+      }
+    };
     const onTyping = (payload: { customerId: string }) => {
       setTypingCustomerId(payload.customerId);
       if (typingTimer.current) clearTimeout(typingTimer.current);

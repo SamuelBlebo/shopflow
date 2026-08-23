@@ -131,6 +131,7 @@ export class DemoSimulationService {
       await sleep(4500);
       // 20s — payment verified (order is already CONFIRMED, so verify()'s auto-confirm branch is a no-op — expected)
       await step(() => this.payments.verify(payment.id));
+      this.realtime.emitToBusiness(businessId, 'payment.received', { orderId: order.id, amountMinor: order.totalMinor });
       await step(() => this.outbound(businessId, customer.id, 'Payment received — we\'re on it! 🍲'));
 
       await sleep(5000);

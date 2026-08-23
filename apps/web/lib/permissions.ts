@@ -12,6 +12,7 @@ export const NAV = [
   { group: 'Daily run', items: [
     { href: '/inbox',     label: 'Inbox',     icon: '💬', perm: 'inbox.read' },
     { href: '/orders',    label: 'Orders',    icon: '▦',  perm: 'orders.read' },
+    { href: '/kitchen',   label: 'Kitchen display', icon: '🍳', perm: 'orders.write' },
     { href: '/payments',  label: 'Payments',  icon: '₵',  perm: 'payments.read' },
   ]},
   { group: 'Stock & menu', items: [

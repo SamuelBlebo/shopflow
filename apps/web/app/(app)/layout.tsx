@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { SessionProvider, useSession } from '@/components/session-provider';
@@ -17,6 +17,12 @@ function Shell({ children }: { children: React.ReactNode }) {
   const { loading, error, errorStatus, businesses, active, can, switchBusiness, switchUser } = useSession();
   const path = usePathname();
   const [navOpen, setNavOpen] = useState(false);
+
+  // Don't let the page behind the mobile drawer scroll while it's open.
+  useEffect(() => {
+    document.body.style.overflow = navOpen ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [navOpen]);
 
   if (loading) return <div className="p-10"><Loading what="Opening your shop" /></div>;
   if (errorStatus === 403) {

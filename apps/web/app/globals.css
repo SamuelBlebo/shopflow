@@ -34,3 +34,8 @@ body {
 
 *:focus-visible { outline: 2px solid #1E7A4F; outline-offset: 2px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Small buttons are dense-table-friendly on desktop but too easy to mistap on a phone. */
+@media (max-width: 767px) {
+  .btn-sm { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+}

@@ -1,5 +1,47 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+/** Animates from the previous number to a new one over ~600ms instead of snapping. */
+export function useCountUp(value: number) {
+  const [display, setDisplay] = useState(value);
+  const from = useRef(value);
+
+  useEffect(() => {
+    const start = from.current;
+    const delta = value - start;
+    if (delta === 0) return;
+    const startTime = performance.now();
+    const duration = 600;
+    let raf: number;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setDisplay(Math.round(start + delta * eased));
+      if (t < 1) raf = requestAnimationFrame(tick);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return display;
+}
+
+export function initials(name?: string | null) {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const s = (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '');
+  return (s || '?').toUpperCase();
+}
+
+export function Avatar({ name, size = 8 }: { name?: string | null; size?: number }) {
+  return (
+    <div className="rounded-full bg-ink text-white flex items-center justify-center font-bold shrink-0"
+      style={{ width: `${size * 4}px`, height: `${size * 4}px`, fontSize: `${Math.max(9, size * 1.3)}px` }}>
+      {initials(name)}
+    </div>
+  );
+}
 
 export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {
   useEffect(() => {
@@ -57,10 +99,10 @@ export function Modal({ title, children, onClose, onSave, saveLabel = 'Save chan
 
   return (
     <div className="fixed inset-0 bg-ink/50 z-40 flex items-center justify-center p-5" onClick={onClose}>
-      <div className="bg-white rounded-xl w-full max-w-md overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="px-4 py-3.5 border-b border-line font-bold">{title}</div>
-        <div className="p-4">{children}</div>
-        <div className="px-4 py-3 border-t border-line flex gap-2 justify-end">
+      <div className="bg-white rounded-xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="px-4 py-3.5 border-b border-line font-bold shrink-0">{title}</div>
+        <div className="p-4 overflow-y-auto">{children}</div>
+        <div className="px-4 py-3 border-t border-line flex gap-2 justify-end shrink-0">
           <button className="btn btn-ghost" onClick={onClose}>Close</button>
           {onSave && <button className="btn btn-g" onClick={onSave}>{saveLabel}</button>}
         </div>

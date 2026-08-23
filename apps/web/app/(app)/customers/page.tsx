@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { get } from '@/lib/api';
 import { formatGHS } from '@/lib/money';
 import { PageHeader } from '@/components/page-header';
-import { Loading, ErrorNote, Empty } from '@/components/ui';
+import { Avatar, Loading, ErrorNote, Empty } from '@/components/ui';
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<any[] | null>(null);
@@ -33,8 +33,11 @@ export default function CustomersPage() {
                 {customers.map((c) => (
                   <tr key={c.id}>
                     <td className="td">
-                      <strong>{c.name ?? c.waProfileName ?? 'Unnamed'}</strong>
-                      {c.totalSpendMinor > 60000 && <span className="badge badge-a ml-2">REGULAR</span>}
+                      <div className="flex items-center gap-2">
+                        <Avatar name={c.name ?? c.waProfileName} size={6} />
+                        <strong>{c.name ?? c.waProfileName ?? 'Unnamed'}</strong>
+                        {c.totalSpendMinor > 60000 && <span className="badge badge-a ml-2">REGULAR</span>}
+                      </div>
                     </td>
                     <td className="td phone">{c.phoneE164}</td>
                     <td className="td data">{c.orderCount}</td>
