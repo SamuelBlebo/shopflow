@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { tenantStorage, TenantContext } from '../../common/tenant-context';
@@ -12,15 +12,18 @@ import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { formatGHS } from '../../common/money';
 
 const DEMO_PHONE = '233500000001';
+const SIMULATION_TAG = 'simulation';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Plays a scripted customer order through the real backend — real parser,
- * real order/payment/status services, real realtime + inventory listeners —
- * timed out so it visibly happens rather than instantly appearing. No Meta.
+ * Single orchestrator for simulated restaurant activity: dashboard button ->
+ * this service -> existing Orders/Payments/Inventory/WhatsApp/Realtime
+ * services -> realtime events. No timers live in React, no business logic
+ * is duplicated — every step below calls the same service a real staff
+ * action or webhook would.
  */
 @Injectable()
-export class DemoService {
+export class DemoSimulationService {
   private readonly log = new Logger('Demo');
   private running = new Set<string>();
 
@@ -41,7 +44,7 @@ export class DemoService {
 
   async start(tenant: TenantContext) {
     if (this.running.has(tenant.businessId)) {
-      throw new BadRequestException('A demo is already running for this business.');
+      throw new ConflictException('A demo is already running for this business.');
     }
 
     const business = await this.prisma.business.findUniqueOrThrow({ where: { id: tenant.businessId } });
@@ -64,7 +67,11 @@ export class DemoService {
     const businessId = tenant.businessId;
 
     try {
-      const customer = await step(() => this.customers.upsertByPhone(DEMO_PHONE, 'Demo Customer', businessId));
+      const customer = await step(async () => {
+        const c = await this.customers.upsertByPhone(DEMO_PHONE, 'Demo Customer', businessId);
+        await this.prisma.scoped.customer.update({ where: { id: c.id }, data: { tags: { set: [SIMULATION_TAG] } } });
+        return c;
+      });
 
       const primary = products[0];
       const secondary = products[1];
@@ -74,64 +81,69 @@ export class DemoService {
         ? `Hi, ${qty1} ${primary.name} and ${qty2} ${secondary.name} please.`
         : `Hi, ${qty1} ${primary.name} please.`;
 
-      // 0s — greeting
-      await step(() => this.inbound(business, 'Hi!'));
-
-      await sleep(2000);
-      // 2s — business auto-reply (staged, not the real classifier — see plan notes)
-      await step(() => this.outbound(businessId, customer.id, "Hi! What can I get you today?"));
-
-      await sleep(1500);
-      // ~3.5s — typing, then the order request
       this.realtime.emitToBusiness(businessId, 'customer.typing', { customerId: customer.id });
-      await sleep(1500);
+      await sleep(800);
 
-      let order = await step(async () => {
-        const msg = await this.inbound(business, orderText);
-        const draft = await this.conversation.parse(msg!.id);
-        if (draft.kind !== 'ORDER' || !draft.lines.length) {
+      // 0s — the customer's message, and a silent parse so the 2s reply can quote a real total.
+      const { msg, draft } = await step(async () => {
+        const m = await this.inbound(business, orderText);
+        const d = await this.conversation.parse(m!.id);
+        if (d.kind !== 'ORDER' || !d.lines.length) {
           throw new Error('Demo order text did not parse — picked products may lack matchable names.');
         }
-        return this.orders.create({
-          customerPhone: DEMO_PHONE,
-          customerName: 'Demo Customer',
-          source: 'WHATSAPP',
-          sourceTag: 'demo',
-          fulfilment: 'PICKUP',
-          deliveryMinor: 0,
-          discountMinor: 0,
-          fromMessageId: msg!.id,
-          items: draft.lines.map((l: any) => ({ productId: l.productId, quantity: l.qty })),
-        } as any);
+        return { msg: m, draft: d };
       });
-      await step(() => this.outbound(businessId, customer.id,
-        `Sure! Total is ${formatGHS(order.totalMinor)}. We'll get started once payment comes through.`));
+      const totalMinor = draft.totalMinor ?? 0;
 
       await sleep(2000);
-      // 8s — payment
+      // 2s — business auto-reply, quoting the real (already-parsed) total
+      await step(() => this.outbound(businessId, customer.id,
+        `Sure! Total is ${formatGHS(totalMinor)}. We'll get started once payment comes through.`));
+
+      await sleep(3000);
+      // 5s — order formally created (PENDING), realtime order.created fires
+      const order = await step(() => this.orders.create({
+        customerPhone: DEMO_PHONE,
+        customerName: 'Demo Customer',
+        source: 'WHATSAPP',
+        sourceTag: 'demo-sim',
+        fulfilment: 'PICKUP',
+        deliveryMinor: 0,
+        discountMinor: 0,
+        fromMessageId: msg!.id,
+        items: draft.lines.map((l: any) => ({ productId: l.productId, quantity: l.qty })),
+      } as any));
+
+      await sleep(5000);
+      // 10s — order confirmed, independent of payment
+      await step(() => this.orders.advance(order.id));
+
+      await sleep(5000);
+      // 15s — payment submitted
       this.realtime.emitToBusiness(businessId, 'customer.typing', { customerId: customer.id });
       await sleep(500);
       await step(() => this.inbound(business, 'Sending MoMo now.'));
-      await step(async () => {
-        const payment = await this.payments.submit({
-          orderId: order.id, amountMinor: order.totalMinor, method: 'MOMO', provider: 'MTN',
-          externalRef: `DEMO-${randomUUID().slice(0, 8)}`, payerPhone: DEMO_PHONE,
-        } as any);
-        await this.payments.verify(payment.id);
-      });
+      const payment = await step(() => this.payments.submit({
+        orderId: order.id, amountMinor: order.totalMinor, method: 'MOMO', provider: 'MTN',
+        externalRef: `DEMO-${randomUUID().slice(0, 8)}`, payerPhone: DEMO_PHONE,
+      } as any));
+
+      await sleep(4500);
+      // 20s — payment verified (order is already CONFIRMED, so verify()'s auto-confirm branch is a no-op — expected)
+      await step(() => this.payments.verify(payment.id));
       await step(() => this.outbound(businessId, customer.id, 'Payment received — we\'re on it! 🍲'));
 
-      await sleep(2000);
-      // 10s — kitchen preparing
+      await sleep(5000);
+      // 25s — preparing
       await step(() => this.orders.advance(order.id));
 
-      await sleep(2000);
-      // 12s — ready
+      await sleep(5000);
+      // 30s — ready
       await step(() => this.orders.advance(order.id));
       await step(() => this.outbound(businessId, customer.id, 'Your order is ready! 🎉'));
 
-      await sleep(2000);
-      // 14s — delivered (extends past the ready notification so revenue genuinely updates)
+      await sleep(5000);
+      // 35s — delivered (no READY -> DELIVERED skip in the state machine, two hops)
       await step(() => this.orders.advance(order.id));
       await step(() => this.orders.advance(order.id));
     } catch (err) {
@@ -142,7 +154,7 @@ export class DemoService {
   async reset(tenant: TenantContext) {
     return tenantStorage.run(tenant, async () => {
       const demoCustomer = await this.prisma.scoped.customer.findFirst({ where: { phoneE164: toE164(DEMO_PHONE) } });
-      if (!demoCustomer) return { ok: true };
+      if (!demoCustomer || !demoCustomer.tags.includes(SIMULATION_TAG)) return { ok: true };
 
       const movements = await this.prisma.scoped.inventoryMovement.findMany({
         where: { order: { customerId: demoCustomer.id } },
@@ -162,7 +174,10 @@ export class DemoService {
   }
 
   private syntheticMessage(text: string) {
-    return { id: `demo-${randomUUID()}`, from: DEMO_PHONE, type: 'text', text: { body: text }, timestamp: String(Math.floor(Date.now() / 1000)) };
+    return {
+      id: `demo-${randomUUID()}`, from: DEMO_PHONE, type: 'text', text: { body: text },
+      timestamp: String(Math.floor(Date.now() / 1000)), simulation: true,
+    };
   }
 
   private syntheticContact() {

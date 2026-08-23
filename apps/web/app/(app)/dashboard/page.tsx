@@ -49,7 +49,7 @@ export default function DashboardPage() {
     try {
       await post('/demo/run');
       toast.show('Demo order started — watch the inbox and orders board');
-      setTimeout(() => setDemoRunning(false), 15000);
+      setTimeout(() => setDemoRunning(false), 40000);
     } catch (e) {
       toast.show((e as Error).message);
       setDemoRunning(false);

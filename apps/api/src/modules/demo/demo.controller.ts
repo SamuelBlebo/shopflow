@@ -1,11 +1,11 @@
 import { Controller, Get, Post } from '@nestjs/common';
 import { RequirePermission } from '../../common/decorators';
 import { currentTenant } from '../../common/tenant-context';
-import { DemoService } from './demo.service';
+import { DemoSimulationService } from './demo.service';
 
 @Controller('demo')
 export class DemoController {
-  constructor(private demo: DemoService) {}
+  constructor(private demo: DemoSimulationService) {}
 
   @Post('run')
   @RequirePermission('orders.write')
