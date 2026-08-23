@@ -1,6 +1,7 @@
 {
   "name": "shopflow",
   "private": true,
+  "packageManager": "pnpm@11.22.0",
   "workspaces": ["apps/*"],
   "scripts": {
     "dev:api": "npm run dev --workspace=apps/api",

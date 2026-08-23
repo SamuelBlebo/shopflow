@@ -1,0 +1,11 @@
+# Applies to the whole monorepo build context (docker-compose.prod.yml builds from
+# the repo root, not per-app — see the comment at the top of each Dockerfile).
+node_modules
+**/node_modules
+apps/api/dist
+apps/web/.next
+.env
+.env.*
+!.env.example
+.git
+*.log

@@ -1,0 +1,65 @@
+# Production stack. Local dev keeps using docker-compose.yml (db + redis only) — this
+# is a separate file, not an override, so `docker compose up` for local dev is unaffected.
+#
+# Secrets come from env files, never inline here:
+#   cp apps/api/.env.example apps/api/.env.production   (fill in real values)
+#   cp apps/web/.env.example apps/web/.env.production
+#
+# Run with:
+#   docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-shopflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-shopflow}
+    volumes: [shopflow_pg_prod:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shopflow}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes: [shopflow_redis_prod:/data]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    env_file: apps/api/.env.production
+    environment:
+      NODE_ENV: production
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports: ["4000:4000"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/v1/ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/v1}
+    restart: unless-stopped
+    env_file: apps/web/.env.production
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - api
+    ports: ["3000:3000"]
+
+volumes:
+  shopflow_pg_prod:
+  shopflow_redis_prod:
