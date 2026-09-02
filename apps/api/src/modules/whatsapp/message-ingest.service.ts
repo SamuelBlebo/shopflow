@@ -27,12 +27,31 @@ export class MessageIngestService {
       for (const change of entry.changes ?? []) {
         const value = change.value;
         const phoneNumberId = value?.metadata?.phone_number_id;
+
+        this.log.debug(
+          JSON.stringify({
+            phoneNumberId,
+            entryId: entry.id,
+            field: change.field,
+            hasMetadata: !!value?.metadata,
+            messagingProduct: value?.messaging_product,
+          }),
+        );
+
         if (!phoneNumberId) continue;
 
         // Tenant resolution for a shared webhook endpoint. Unknown id -> drop,
         // never guess which business a message belongs to.
         const business = await this.prisma.business.findUnique({ where: { waPhoneNumberId: phoneNumberId } });
-        if (!business) { this.log.warn(`Unknown phone_number_id ${phoneNumberId}`); continue; }
+        if (!business) {
+          this.log.warn(`Unknown phone_number_id ${phoneNumberId}`);
+          const knownBusinesses = await this.prisma.business.findMany({
+            where: { waPhoneNumberId: { not: null } },
+            select: { id: true, name: true, waPhoneNumberId: true },
+          });
+          this.log.debug(JSON.stringify({ knownBusinesses }));
+          continue;
+        }
 
         for (const status of value.statuses ?? []) await this.applyStatus(business.id, status);
         for (const message of value.messages ?? []) {
