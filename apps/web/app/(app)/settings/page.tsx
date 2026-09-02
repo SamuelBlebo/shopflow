@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { get, patch } from '@/lib/api';
 import { PageHeader } from '@/components/page-header';
 import { Loading, ErrorNote, Modal, Toast, useToast } from '@/components/ui';
@@ -57,6 +58,9 @@ export default function SettingsPage() {
               <div className="flex items-center gap-2.5 mb-3">
                 <h2 className="text-sm font-bold m-0">WhatsApp connection</h2>
                 <span className={`badge ${status.connected ? 'badge-g' : 'badge-a'}`}>{status.connected ? 'LIVE' : 'NOT CONNECTED'}</span>
+                <Link href="/settings/whatsapp" className="ml-auto text-[12px] font-medium text-service hover:underline">
+                  Manage connection →
+                </Link>
               </div>
               <table className="w-full">
                 <tbody>
